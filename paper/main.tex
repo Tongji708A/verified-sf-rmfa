@@ -1,0 +1,213 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{newtxtext}
+\usepackage[vvarbb]{newtxmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usetikzlibrary{positioning}
+\usetikzlibrary{calc}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\dbltopfraction}{0.88}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\textfraction}{0.10}
+
+\definecolor{figBlue}{HTML}{0055B3}
+\definecolor{figAmber}{HTML}{B82514}
+\definecolor{figTeal}{HTML}{006B38}
+\definecolor{figNavy}{HTML}{003366}
+\definecolor{fillBlue}{HTML}{D9EAF9}
+\definecolor{fillAmber}{HTML}{FADBD2}
+\definecolor{fillTeal}{HTML}{D4EFE0}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+
+\newcommand{\RMFA}{\texorpdfstring{\textsf{RMFA}}{RMFA}}
+\newcommand{\SFRMFA}{\texorpdfstring{\textsf{SF-RMFA}}{SF-RMFA}}
+
+\begin{document}
+
+\title{[Preliminary Work] State Desynchronization, Biometric Capture Leakage and Cancelable Repair of Robotic Delivery Authentication}
+
+\author{Hao~Xu,~\IEEEmembership{Member,~IEEE}%
+\thanks{\textbf{Preliminary Working Draft (December 2026, not yet peer-reviewed).} H.~Xu is with the College of Electronic and Information Engineering, Tongji University, Shanghai, China (electronic mail \texttt{hxu@tongji.edu.cn}). \textbf{Disclaimer and Rights Statement.} This preliminary manuscript reports independent non-commercial academic research provided strictly ``AS IS'' without warranty of any kind. All external schemes analyzed in this preliminary manuscript remain the exclusive intellectual property and credit of their respective original authors. Companion preliminary verification artifacts are archived at \url{https://github.com/Tongji708A/verified-sf-rmfa}.}}
+
+\maketitle
+
+\begin{abstract}
+Autonomous last-mile delivery robots authenticate recipients outdoors by combining cryptographic tokens with multimodal face and voice verification. Yang, Pasikhani, Gope and Sikdar recently proposed \RMFA{}, claiming mutual authentication, strong public-channel unlinkability, perfect forward secrecy and resilience against physical robot capture. We refute all five protocol and privacy claims over $256$-bit \texttt{secp256k1}. First, verbatim registration checks the client's signature under the server's key $pk_s$ and reduces ECDSA scalars modulo field prime $p \ne q$ ($0/1000$ completion). Verbatim authentication also invokes uninitialized $d_c$ and mismatches client $\mathrm{KDF}(d_c Q_s)$ against raw server $d_s Q_c$ ($0/1000$). Second, the client overwrites $(KEY[UID], UID)$ before receiving server confirmation. One dropped packet or replayed $M_{AU_1}$ causes permanent account desynchronization ($1000/1000$). Third, cleartext ECDSA signatures under static $pk_c$ identify and link every client order ($1000/1000$). They also force $O(N)$ server trial checks ($59.10\,\mathrm{ms}$ at $N=1000$). Fourth, unauthenticated $M_{AU_3}$ permits undetected subkey-index bit-flipping ($1000/1000$) and spoken subkey air replay ($1000/1000$). Fifth, loading raw embeddings and session keys onto the robot exposes permanent biometrics upon robot capture ($1000/1000$). We construct \SFRMFA{} with encrypted signatures, dual-slot state commits and $256$-bit cancelable BioHashing ($16\times$ smaller templates). \SFRMFA{} delivers $323\times$ faster $O(1)$ server lookup ($0.18\,\mathrm{ms}$) backed by $28$ Lean~4.31.0 theorems.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Autonomous delivery robots, cancelable biometrics, cryptanalysis, formal verification, multi-factor authentication, unlinkability.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+\begin{figure*}[!t]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw=figNavy, rounded corners=3pt, thick, align=center, minimum height=0.96cm, inner sep=4.2pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[font=\footnotesize\bfseries, text=figAmber] at (-4.68, 2.50) {(a) Five Protocol \& Robot-Capture Collapses in \RMFA{}};
+
+\node[box, fill=fillAmber, text width=4.38cm] (fspec) at (-6.95, 1.36) {Wrong $pk_s$ Check, $\bmod\,p$ ECDSA \& Raw DH\\Unconfirmed Overwrite of $(KEY[UID], UID)$};
+\node[box, fill=fillAmber, text width=4.38cm] (fpat) at (-2.05, 1.36) {Cleartext Static-$pk_c$ Sig \& Unauth $M_{AU_3}$\\Raw Static Embedding \& Key Loaded on Robot};
+
+\node[box, fill=fillAmber, text width=4.38cm] (fbrkl) at (-6.95, -0.72) {$0/1000$ Verbatim Reg.\ \& Auth.\ Completion\\$1000/1000$ $1$-Drop \& $M_{AU_1}$ Replay Desync};
+\node[box, fill=fillAmber, text width=4.38cm] (fbrkr) at (-2.05, -0.72) {$1000/1000$ Tracking \& $O(N)$ Server Scan\\$1000/1000$ Index Flip \& Robot Bio/Key Leak};
+
+\draw[arr, figAmber] (fspec.south) -- node[midway, left=2pt, font=\scriptsize] {ATK-1, 2} (fbrkl.north);
+\draw[arr, figAmber] (fpat.south) -- node[midway, right=2pt, font=\scriptsize] {ATK-3, 4, 5} (fbrkr.north);
+
+\node[font=\footnotesize\bfseries, text=figBlue] at (5.15, 2.50) {(b) Anonymous Dual-Slot Cancelable-BioHash Repair in \SFRMFA{}};
+
+\node[box, fill=fillBlue, text width=4.38cm] (pblind) at (2.60, 1.36) {$\mathbb{Z}_q$ Signatures Inside AEAD Envelope\\Dual-Slot $(\mathsf{cur},\mathsf{prev})$ + Counter Ratchet};
+\node[box, fill=fillBlue, text width=4.38cm] (pmask) at (7.50, 1.36) {One-Time Seeded $256$-Bit Cancelable BioHash\\Scoped Robot Key $K_{\mathrm{rob}}$ + Fresh Nonce Challenge};
+
+\node[box, fill=fillTeal, text width=9.25cm] (pout) at (5.05, -0.72) {$1000/1000$ Honest Delivery, $0/1000$ Desync/Tamper/Replay/BioLeak, $\mathsf{Adv}^{\mathrm{Unlink}}{=}0.024$\\$323\times$ Faster $O(1)$ Server ($0.18\,\mathrm{ms}$ at $N{=}1000$), $16\times$ Smaller Robot Template ($32\,\mathrm{B}$), $28$ Lean~4 Proofs};
+
+\draw[arr, figBlue] (pblind.south) -- ($(pout.north)+(-2.45,0)$);
+\draw[arr, figBlue] (pmask.south) -- ($(pout.north)+(2.45,0)$);
+\draw[dashed, thick, gray!70] (0.28, -1.52) -- (0.28, 2.74);
+\end{tikzpicture}}
+\caption{Comparison between (a) the five cryptographic, synchronization and physical-capture collapses in \RMFA{}~\cite{yang2024rmfa} and (b) our anonymous dual-slot cancelable-biometric framework \SFRMFA{}.}
+\label{fig:arch}
+\end{figure*}
+
+Unmanned ground robots reduce last-mile parcel delivery costs across campuses, hospitals and residential neighborhoods~\cite{yang2024rmfa,gope2019lightweight}. Delivery robots travel unaccompanied through public streets and verify recipients offline at doorsteps. Thus the authentication protocol must resist both wireless channel attacks and physical robot capture~\cite{wang2018mad,ratha2007generating}. Unlike passwords or keys, leaked facial and vocal embeddings~\cite{deng2019arcface,desplanques2020ecapa} cannot be reissued once stolen from an outdoor robot.
+
+Yang, Pasikhani, Gope and Sikdar~\cite{yang2024rmfa} recently proposed \RMFA{} for automated robotic parcel delivery. In \RMFA{}, clients enroll face and voice embeddings over an ECDH-and-ECDSA channel. For each parcel, they negotiate a session key and subkey index with the dispatch server. Recipients then present spoken subkeys alongside live audio-visual biometrics to the arriving robot. The authors claim mutual authentication, strong public-channel anonymity and unlinkability, perfect forward secrecy (PFS) and biometric safety under physical robot capture.
+
+We audit every message equation and state update in Figures~2--4 and Sections~IV--VI of \RMFA{}~\cite{yang2024rmfa}, uncovering five complete breaks (Fig.~\ref{fig:arch}). First, Figure~3 checks client registration message $M_{RC_3}$ under the server's key $pk_s$ instead of $pk_c$. It also reduces ECDSA responses modulo field prime $p \ne q$ ($0/1000$ completion). Figure~4 evaluates $\mathrm{KDF}(d_c Q_s)$ before sampling $d_c$ and omits $\mathrm{KDF}$ on the server ($0/1000$). Second, Figure~4 overwrites $(KEY[UID], UID)$ on the client before transmitting $M_{AU_2}$ or receiving $M_{AU_3}$. Dropping one packet or replaying any old $M_{AU_1}$ permanently desynchronizes the client ($1000/1000$). Third, every order sends a cleartext ECDSA signature under static $pk_c$. Passive eavesdroppers identify and link $100\%$ of user deliveries ($1000/1000$) while forcing $O(N)$ server trial verifications. Fourth, unauthenticated $M_{AU_3}$ lets attackers flip subkey-index bits undetected ($1000/1000$). Challenge-free spoken subkeys also fall to local air replay ($1000/1000$). Fifth, $M_{AU_4}$ loads the raw static biometric embedding and session key directly onto the robot ($1000/1000$ permanent template theft upon robot capture).
+
+We construct \SFRMFA{} over \texttt{secp256k1} to eliminate all five failures. Our contributions are three-fold.
+\begin{enumerate}
+\item \emph{Five-Vector Falsification of \RMFA{}.} We prove and demonstrate verbatim completeness failure, single-packet and replay desynchronization, static-key public tracking, $M_{AU_3}$ index bit-flipping and physical robot capture biometric leakage.
+\item \emph{Anonymous Dual-Slot Cancelable-BioHash Repair (\SFRMFA{}).} We combine AEAD-enveloped client signatures, $O(1)$ dual-slot $(\mathsf{cur},\mathsf{prev})$ state ratchets, scoped robot keys and one-time $256$-bit orthogonal BioHashing~\cite{teoh2004biohashing,charikar2002similarity}.
+\item \emph{256-Bit C11 Benchmarks and Lean~4.31.0 Proofs.} We release standalone \texttt{secp256k1} C11 benchmarks ($N \in \{100,250,500,1000\}$ clients) and twenty-eight zero-\texttt{sorry} Lean~4.31.0 theorems.
+\end{enumerate}
+
+\section{Review of \RMFA{}}
+\label{sec:review}
+
+Let $E(\mathbb{F}_p)$ be an elliptic curve with base point $G$ of prime order $q \ne p$~\cite{yang2024rmfa}. Client $C$ and server $S$ hold static ECDSA keypairs $(sk_c, pk_c = sk_c G)$ and $(sk_s, pk_s = sk_s G)$.
+\begin{itemize}
+\item \emph{Client Registration} (Figure~3 and Section~IV-B~\cite{yang2024rmfa}). Client $C$ samples $d_c \leftarrow \mathbb{Z}_q$, sets $Q_c = d_c G$ and $M_{C1} = Q_c \parallel TID_c$, signs $S_{C1} = k^{-1}(H(M_{C1}) + sk_c R_{C1}) \bmod p$, and sends $M_{RC_1} = (\sigma_{c1}, M_{C1})$. Server $S$ verifies $\sigma_{c1}$, samples $Q_s = d_s G$, derives $key = \mathrm{KDF}(d_s Q_c)$, encrypts $TID_c$ and $UID \parallel KEY$ under $key$, and returns signed $M_{RC_2}$. Client $C$ sends encrypted face and voice samples in $M_{RC_3} = (\sigma_{c2}, M_{C2})$ signed under $sk_c$. Line~114 of Figure~3 checks $P = S_{C2}^{-1} z G + S_{C2}^{-1} R_{C2} pk_s$ and stores extracted embedding $X_o$.
+\item \emph{Delivery Authentication} (Figure~4 and Section~IV-C~\cite{yang2024rmfa}). Upon parcel arrival for $UID$, $S$ samples $Q_s = d_s G$ and $\lambda \leftarrow \{0,1\}^n$, signs $M_{S1} = Q_s \parallel \mathrm{Enc}\{KEY[UID], \lambda\}$ under $sk_s$, and sends $M_{AU_1}$. Client $C$ checks $\sigma_{s1}$, computes $key = \mathrm{KDF}(d_c Q_s)$ (line~174), then samples $Q_c = d_c G$, $\mu$ and $TID$ (line~178). Client $C$ signs $M_{C1} = Q_c \parallel \mathrm{Enc}\{key, UID \parallel \mu\} \parallel TID$ under static $sk_c$, immediately overwrites $KEY[UID]^\ast = KEY[UID] \oplus \lambda$ and $UID^\ast = UID \oplus \mu$ (line~190), and sends $M_{AU_2}$. Server $S$ verifies $\sigma_{c1}$ under $pk_c$ (line~196), sets $key = d_s Q_c$ (line~202), decrypts $UID \parallel \mu$, updates $(KEY[UID], UID)$, sends unsigned $M_{AU_3} = \mathrm{Enc}\{key, TID \parallel index\}$ to $C$, and loads $M_{AU_4} = (key, index, X_o)$ onto the robot. At the doorstep, $C$ speaks the $4$-character subkey while the robot checks live face and voice against $X_o$.
+\end{itemize}
+
+\section{Cryptanalysis of \RMFA{}}
+\label{sec:attacks}
+
+\subsection{ATK-1 -- Verbatim Registration and Key-Derivation Failure}
+
+Three specification bugs break honest execution with probability~$1$. First (\texttt{ATK-1a}), Figure~3 line~108 signs $M_{C2}$ with $sk_c$, whereas line~114 verifies $M_{RC_3}$ with $pk_s = sk_s G$. Whenever $sk_s \ne sk_c$, $P = k G + S_{C2}^{-1} R_{C2}(sk_s - sk_c)G \ne k G$. Moreover, every ECDSA equation reduces $S$ modulo field prime $p$ instead of subgroup order $q \ne p$ ($0/1000$ acceptance). Second (\texttt{ATK-1b}), Figure~4 line~174 computes $key = \mathrm{KDF}(d_c Q_s)$ four steps before sampling $d_c$ at line~178. Section~IV-C line~675 contradicts Figure~4 by encrypting under $KEY[UID]$, while line~202 omits $\mathrm{KDF}$ on $d_s Q_c$ ($0/1000$ match).
+
+\subsection{ATK-2 -- Single-Packet and Replay State Desynchronization}
+
+Even after patching \texttt{ATK-1} (\RMFA{}$^\ast$), Figure~4 mutates shared state unsafely.
+
+\begin{proposition}[Unconfirmed State-Ratchet Lockout]
+\label{prop:atk2}
+In Figure~4~\cite{yang2024rmfa}, an active or replay adversary permanently desynchronizes client $C$ and server $S$ in one round.
+\begin{enumerate}
+\item \emph{Single-Packet Drop Desynchronization (\texttt{ATK-2a}).} Line~190 overwrites $(KEY_C, UID_C) \leftarrow (KEY \oplus \lambda, UID \oplus \mu)$ before sending $M_{AU_2}$, with zero backup slot. Dropping $M_{AU_2}$ leaves $(KEY_S, UID_S) = (KEY, UID) \ne (KEY_C, UID_C)$ ($1000/1000$ permanent lockout).
+\item \emph{Stateless $M_{AU_1}$ Replay Poisoning (\texttt{ATK-2b}).} $M_{S1}$ omits client challenges, counters and $UID$ bindings. Replaying any past valid $M_{AU_1}$ passes line~171 and forces $C$ to XOR stale $\lambda_{\mathrm{old}}$ into $KEY_C$ ($1000/1000$). Flipping $\Delta \ne 0$ in unauthenticated $\mathrm{Enc}\{KEY[UID], \lambda\}$ likewise shifts $\lambda$ by $\Delta$.
+\end{enumerate}
+\end{proposition}
+
+\subsection{ATK-3 -- Total Anonymity Collapse and \texorpdfstring{$O(N)$}{O(N)} Server Scan}
+
+Section~III-C3 (line~460~\cite{yang2024rmfa}) claims strong anonymity and cross-session unlinkability against Type-1 eavesdroppers. However, every $M_{AU_2}$ transmits cleartext ECDSA signature $\sigma_{c1}$ under static $pk_c$. Worse, line~196 requires $S$ to verify $\sigma_{c1}$ under $pk_c$ \emph{before} decrypting $UID$ at line~205. Server $S$ must therefore scan $\{pk_{c,1},\dots,pk_{c,N}\}$ in $O(N)$ time ($59.10\,\mathrm{ms}$ at $N=1000$). Any passive observer runs the same ECDSA check to identify the recipient and link $100\%$ of orders ($1000/1000$, $\mathsf{Adv}^{\mathrm{Unlink}} = 1.000$).
+
+\subsection{ATK-4 and ATK-5 -- Index Flipping and Robot-Capture Leakage}
+
+Step~$C_3^{\mathrm{Crypto}}$ sends $M_{AU_3} = \mathrm{Enc}\{key, TID \parallel index\}$ without a MAC or signature. Meanwhile, $M_{C1}$ already broadcast $TID$ in cleartext (line~181). Under stream or CTR encryption (\texttt{ATK-4a}), flipping bits in the $index$ suffix leaves $TID_{\mathrm{Dec}} = TID$ intact. Verification at line~223 passes ($1000/1000$) while corrupting the client's subkey positions. At the doorstep (\texttt{ATK-4b}), Figure~4 picks only $4$ positions from a $16$-slot array ($16^4 = 65{,}536$ codes). Line~445 checks spoken \texttt{[subkey, face, voice]} without a robot challenge nonce, permitting $1000/1000$ local replay.
+
+Finally (\texttt{ATK-5}), Section~VI-B4 (line~1039) claims physical robot capture safety, yet Step~$C_5^{\mathrm{Crypto}}$ (line~686) loads $M_{AU_4} = (key, index, X_o)$ onto the robot. Capturing one outdoor robot exposes the full Client--Server session $key$ ($1000/1000$, \texttt{ATK-5a}). It also steals raw static biometric template $X_o$, linking $100\%$ of past and future deliveries ($1000/1000$, \texttt{ATK-5b}).
+
+\section{Repaired Framework -- \SFRMFA{}}
+\label{sec:repair}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{paper/figures/fig_rmfa_evaluation.pdf}
+\caption{Empirical C11 evaluation across $1000$ trials over $256$-bit \texttt{secp256k1} with SHA-256 and HMAC-SHA256 (AMD Ryzen Threadripper 7960X, Windows 11 x64, \texttt{Clang 22.1.0 -O3}) comparing \RMFA{} / \RMFA{}$^\ast$~\cite{yang2024rmfa} against \SFRMFA{}.}
+\label{fig:eval}
+\end{figure*}
+
+\subsection{Anonymous Dual-Slot and Cancelable-BioHash Design}
+
+\SFRMFA{} operates over prime-order \texttt{secp256k1} $\mathbb{G} = \langle G \rangle$ of subgroup order $q$ with Encrypt-then-MAC AEAD~\cite{bellare2000authenticated}. Server $S$ indexes each account in $O(1)$ via dual pseudonym slots $\{(\mathsf{UID}_{\mathrm{cur}}, \mathsf{KEY}_{\mathrm{cur}}), (\mathsf{UID}_{\mathrm{prev}}, \mathsf{KEY}_{\mathrm{prev}})\}$ and monotonic counter $\mathsf{ctr}$~\cite{canetti2001analysis}.
+\begin{itemize}
+\item \emph{Counter-Bound Dispatch and AEAD-Hidden Client Auth.} Server $S$ samples $d_s \leftarrow \mathbb{Z}_q^\ast$ ($Q_s = d_s G$) and $\lambda \leftarrow \{0,1\}^{256}$, encrypts $\lambda$ under $(\mathsf{KEY}_{\mathrm{cur}}, \mathsf{ctr})$, authenticates $\mathsf{hdr}_1 = \mathsf{UID}_{\mathrm{cur}} \parallel \mathsf{ctr} \parallel Q_s \parallel c_\lambda$ with $\mathrm{HMAC}_{\mathsf{KEY}_{\mathrm{cur}}}$ and a $\mathbb{Z}_q$ server signature, and sends $M_{AU_1}$. Client $C$ verifies $\mathsf{ctr} \ge \mathsf{ctr}_C$, samples $d_c \leftarrow \mathbb{Z}_q^\ast$ ($Q_c = d_c G$), derives $K_{\mathrm{CS}} = \mathrm{HMAC}_{\mathsf{KEY}_{\mathrm{cur}}}(d_c Q_s \parallel Q_c)$, signs $(d_c Q_s \parallel Q_c)$ under $sk_c$ \emph{inside} the AEAD plaintext $(\mathsf{UID}_{\mathrm{cur}} \parallel \mu \parallel \sigma_c)$ encrypted and tagged under $K_{\mathrm{CS}}$, and sends $(\mathsf{UID}_{\mathrm{cur}}, Q_c, c_2, \tau_2)$ \emph{without} mutating local state yet.
+\item \emph{Dual-Slot Atomic Commit and Scoped Robot Keying.} Server $S$ looks up $\mathsf{UID}_{\mathrm{cur}}$ (or $\mathsf{UID}_{\mathrm{prev}}$ if a prior ACK dropped) in $O(1)$ hash time, derives $K_{\mathrm{CS}}$, verifies $\tau_2$ and inner $\mathbb{Z}_q$ signature $\sigma_c$ under $pk_c$, rotates $\mathsf{prev} \leftarrow \mathsf{cur}$ and $\mathsf{cur} \leftarrow (\mathsf{UID} \oplus \mu, \mathsf{KEY} \oplus \lambda)$, and sends AEAD-tagged $M_{AU_3} = (c_3, \tau_3)$. Client $C$ commits $(\mathsf{UID}_{\mathrm{cur}}, \mathsf{KEY}_{\mathrm{cur}}, \mathsf{ctr}_C + 1)$ only after $\tau_3$ verifies, then zeroizes $d_c \leftarrow 0$.
+\item \emph{One-Time $256$-Bit Cancelable BioHashing on Robot.} Server $S$ derives domain-separated keys $S_{\mathrm{bio}} = \mathrm{HMAC}_{K_{\mathrm{CS}}}(\texttt{"BIO-PROJ"})$ and $K_{\mathrm{rob}} = \mathrm{HMAC}_{K_{\mathrm{CS}}}(\texttt{"ROBOT-VERIFY"})$, projects normalized embedding $x_o \in \mathbb{R}^{128}$ into a $32$-byte sign sketch $h_{\mathrm{ref}} = \mathrm{sign}(R(S_{\mathrm{bio}}) x_o) \in \{0,1\}^{256}$~\cite{teoh2004biohashing,charikar2002similarity}, zeroizes $d_s \leftarrow 0$, and loads only $(h_{\mathrm{ref}}, K_{\mathrm{rob}})$ ($64\,\mathrm{B}$ total) onto the robot. At delivery, the robot broadcasts fresh $128$-bit $\mathsf{nonce}_{\mathrm{rob}}$; $C$ replies with $\mathrm{HMAC}_{K_{\mathrm{rob}}}(\mathsf{nonce}_{\mathrm{rob}})$ and live audio-visual capture $x_{\mathrm{live}}$, accepted iff Hamming agreement $\mathsf{Sim}_H(h_{\mathrm{ref}}, \mathrm{sign}(R(S_{\mathrm{bio}}) x_{\mathrm{live}})) \ge \tau_H$.
+\end{itemize}
+
+\begin{theorem}[Desync Immunity, Statistical Public Unlinkability, PFS and Cancelable Robot Isolation]
+\label{thm:main}
+In the ROM under ECDLP, CDH and HMAC-PRF security over $\mathbb{G}$, \SFRMFA{} guarantees four properties.
+\begin{enumerate}
+\item \emph{Zero-Desync Atomic State Synchronization.} Deferred client commit and dual server slots $(\mathsf{cur},\mathsf{prev})$ preserve state agreement across arbitrary packet drops, while monotonic $\mathsf{ctr}$ and AEAD tags reject all $M_{AU_1}$ replays and $M_{AU_3}$ bit-flips.
+\item \emph{Public-Channel Unlinkability and PFS.} Encrypting $\sigma_c$ inside AEAD leaves only fresh uniform $(\mathsf{UID}_{\mathrm{cur}}, Q_c, c_2, \tau_2)$ on the wire, hiding $pk_c$ from Type-1 observers while enabling $O(1)$ server lookup. Zeroizing $(d_c, d_s)$ preserves PFS of $K_{\mathrm{CS}}$ under CDH.
+\item \emph{Robot-Capture Key and Template Isolation.} One-way PRF separation prevents recovering $K_{\mathrm{CS}}$ from $K_{\mathrm{rob}}$, and fresh per-order projection $R(S_{\mathrm{bio}})$ makes captured $32$-byte $h_{\mathrm{ref}}$ independent of past and reissued BioHashes.
+\end{enumerate}
+\end{theorem}
+
+\section{Formal Verification and C11 Evaluation}
+\label{sec:eval}
+
+\begin{table}[!t]
+\caption{Comparison of \RMFA{} / \RMFA{}$^\ast$~\cite{yang2024rmfa} and \SFRMFA{} ($1000$ \texttt{secp256k1} Trials, $N=1000$ Clients, $128$-D Embeddings)}
+\label{tab:comp}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Metric / Security Property & \RMFA{} / \RMFA{}$^\ast$~\cite{yang2024rmfa} & \SFRMFA{} (Ours) \\
+\midrule
+ATK-1a/b Verbatim Reg.\ / Auth.\ OK & $0 / 1000$ / $0 / 1000$ ($0\%$) & $\mathbf{1000 / 1000}$ / $\mathbf{1000 / 1000}$ \\
+ATK-2a/b $1$-Drop / Replay Desync & $1000 / 1000$ / $1000 / 1000$ & $\mathbf{0 / 1000}$ / $\mathbf{0 / 1000}$ \\
+ATK-3 Type-1 Public Tracking & $1000 / 1000$ ($\mathsf{Adv}{=}1.000$) & $488 / 1000$ ($\mathbf{\mathsf{Adv}{=}0.024}$) \\
+ATK-4a/b $M_{AU_3}$ Flip / Air Replay & $1000 / 1000$ / $1000 / 1000$ & $\mathbf{0 / 1000}$ / $\mathbf{0 / 1000}$ \\
+ATK-5a/b Robot Key / Bio Linkage & $1000 / 1000$ / $1000 / 1000$ & $\mathbf{0 / 1000}$ / $\mathbf{0 / 1000}$ ($\mathrm{FAR}{=}0$) \\
+Robot Bio Template / Total Secret & $512\,\mathrm{B}$ / $548\,\mathrm{B}$ (raw $X_o, key$) & $\mathbf{32\,\mathrm{B}}$ ($\mathbf{16\times}$) / $\mathbf{64\,\mathrm{B}}$ ($\mathbf{8.56\times}$) \\
+Server Auth Latency ($N{=}1000$) & $59.10\,\mathrm{ms}$ ($O(N)$ scan) & $\mathbf{0.183\,\mathrm{ms}}$ ($\mathbf{323\times}$, $O(1)$) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Machine-Checked Lean~4.31.0 Proofs.} We mechanized twenty-eight zero-\texttt{sorry} theorems across five Lean~4.31.0~\cite{moura2021lean4} modules (\texttt{VerifiedSFRMFA}). Module~1 proves wrong-key $pk_s$ failure (\texttt{ATK-1a}), $\bmod\,p$ versus $\bmod\,q$ scalar mismatch and uninitialized-$d_c$ / KDF failure (\texttt{ATK-1b}). It also proves $\mathbb{Z}_q$ signature completeness and PFS bijection. Module~2 proves single-drop permanent lockout (\texttt{ATK-2a}), $M_{AU_1}$ replay corruption (\texttt{ATK-2b}), stream-cipher $\lambda$ malleability, dual-slot recovery and monotonic-counter freshness. Module~3 proves static-signature tracking (\texttt{ATK-3}), $O(N)$ linear scan cost, AEAD signature hiding and $O(1)$ routing savings. Module~4 proves $M_{AU_3}$ index bit-flipping (\texttt{ATK-4a}), challenge-free air replay (\texttt{ATK-4b}), $16^4$ subkey bounds, MAC integrity and fresh robot-nonce rejection. Module~5 proves robot-capture key and embedding exposure (\texttt{ATK-5a/b}), PRF key separation, cancelable BioHash bit independence, $16\times$ template compression and the capstone theorem. Cold checks under \texttt{-DwarningAsError=true} and \texttt{\#print axioms} confirmed zero \texttt{sorryAx}.
+
+\textbf{C11 Evaluation.} We built $256$-bit \texttt{secp256k1}, SHA-256, HMAC-SHA256 and $256$-bit BioHashing in C11 (\texttt{Clang 22.1.0 -O3}, Threadripper 7960X). Table~\ref{tab:comp} and Fig.~\ref{fig:eval} summarize the $1000$-trial evaluation. Verbatim \RMFA{} completed $0/1000$ registrations and $0/1000$ authentications, while patched \RMFA{}$^\ast$ suffered $1000/1000$ exploits across all seven desynchronization, tracking, tampering, air-replay and robot-capture tests. \SFRMFA{} achieved $1000/1000$ honest multimodal delivery with $0/1000$ impostor false accepts at $\tau_H = 185/256$. It reduced all active, replay and robot-capture attacks to $0/1000$ and public unlinkability advantage to $0.0240$. Replacing raw $512$-byte embeddings with $32$-byte BioHashes shrank outdoor robot templates $16\times$ ($548\,\mathrm{B} \to 64\,\mathrm{B}$ total robot secrets). Eliminating $O(N)$ ECDSA scanning cut server latency at $N=1000$ from $59.10\,\mathrm{ms}$ to $0.183\,\mathrm{ms}$ ($323\times$ speedup), alongside $0.294\,\mathrm{ms}$ client and $0.224\,\mathrm{ms}$ offline robot verification.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+\RMFA{}~\cite{yang2024rmfa} fails verbatim completion and collapses under single-packet desynchronization, static-signature tracking, malleable subkey indices and physical robot capture biometric theft. \SFRMFA{} restores $O(1)$ anonymous routing, dual-slot atomic state synchronization and $16\times$ smaller cancelable robot templates, backed by twenty-eight Lean~4.31.0 theorems.
+
+\textbf{Preliminary Work Notice.} This document is an unrefereed preliminary working draft released strictly ``AS IS'' for academic verification. All intellectual property and credit for external schemes remain exclusively with their original authors.
+
+\IEEEtriggeratref{7}
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

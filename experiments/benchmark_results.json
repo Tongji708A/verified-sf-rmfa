@@ -1,0 +1,30 @@
+{
+  "platform": "Windows 11 x86-64",
+  "cpu": "AMD Ryzen Threadripper 7960X 24C/48T",
+  "compiler": "Clang 22.1.0 -O3 -std=c11 -Wall -Wextra -Werror",
+  "curve": "secp256k1 (256-bit prime field F_p, prime subgroup order q)",
+  "trials": 1000,
+  "attacks": {
+    "atk1a_verbatim_reg_ok": {"orig": 0, "sf_rmfa": 1000},
+    "atk1b_verbatim_auth_ok": {"orig": 0, "sf_rmfa": 1000},
+    "atk2a_drop_desync": {"orig": 1000, "sf_rmfa": 0},
+    "atk2b_replay_desync": {"orig": 1000, "sf_rmfa": 0},
+    "atk3_public_tracking": {"orig_wins": 1000, "sf_wins": 488, "sf_adv": 0.0240},
+    "atk4a_mau3_index_tamper": {"orig": 1000, "sf_rmfa": 0},
+    "atk4b_air_subkey_replay": {"orig": 1000, "sf_rmfa": 0},
+    "atk5a_robot_sesskey_leak": {"orig": 1000, "sf_rmfa": 0},
+    "atk5b_robot_biometric_link": {"orig": 1000, "sf_rmfa": 0, "sf_impostor_far": 0}
+  },
+  "footprint_bytes": {
+    "orig_robot_template_plus_key": 548,
+    "sf_robot_biohash_plus_vkey": 64,
+    "orig_auth_wire_bytes": 274,
+    "sf_auth_wire_bytes": 362
+  },
+  "scaling": [
+    {"N": 100, "orig_server_ms": 6.1170, "sf_server_ms": 0.1839, "sf_client_ms": 0.2932, "sf_robot_ms": 0.2242},
+    {"N": 250, "orig_server_ms": 14.8670, "sf_server_ms": 0.1844, "sf_client_ms": 0.2943, "sf_robot_ms": 0.2243},
+    {"N": 500, "orig_server_ms": 29.6181, "sf_server_ms": 0.1864, "sf_client_ms": 0.2945, "sf_robot_ms": 0.2262},
+    {"N": 1000, "orig_server_ms": 59.1040, "sf_server_ms": 0.1830, "sf_client_ms": 0.2936, "sf_robot_ms": 0.2242}
+  ]
+}
